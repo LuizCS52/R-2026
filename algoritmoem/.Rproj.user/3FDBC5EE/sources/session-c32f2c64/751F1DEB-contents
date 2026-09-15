@@ -1,0 +1,87 @@
+fitro <- function(y, Phi, A, Q, R, x_0, P_0) {
+  library(fkf
+          )
+  p <- nrow(Phi)
+  n <- ncol(y)
+  y <- as.matrix(y)
+  Tt <- array(Phi, dim = c(p, p, n))
+  Zt <- array(A, dim = c(nrow(y), p, n))
+  HHt <- array(R, dim = c(nrow(y), nrow(y), n))
+  GGt <- array(Q, dim = c(p, p, n))
+  res <- fkf(a0 = x0, P0 = P0, dt = dt, ct = ct, Tt = Tt, Zt = Zt, HHt = HHt, GGt = GGt, yt = y
+  )
+  kf_res <- list(x_pred = res$a, x_filt = res$att, P_pred = res$Pt, P_filt = res$Ptt)
+  return(kf_res)
+}
+
+suavizar <- function(kf_res, Phi) {
+  logvero_0 <- 0
+  logvero_1 <- 0
+  n <- ncol(kf_res$x_filt)
+  p <- nrow(kf_res$x_filt)
+  x_s <- matrix(0, p, n)
+  Ps_t1 <- array(0, dim=c(p, p, n))
+  Ps_t1t2  <- array(0, dim=c(p, p, n))
+  x_s[, n] <- kf_res$x_filt[, n]
+  Ps_t1[,, n] <- kf_res$P_filt[,, n]
+  Ps_t1t2[,, n] <- kf_res$P_filt[,, n] %*% solve(kf_res$P_pred[,, n]) %*% Phi %*% kf_res$P_filt[,, n-1]
+  for (t in (n-1):1) {
+    J_t <- kf_res$P_filt[,, t] %*% t(Phi) %*% solve(kf_res$P_pred[,, t+1])
+    x_s[, t] <- kf_res$x_filt[, t] + J_t %*% (x_s[, t+1] - kf_res$x_pred[, t+1])
+    Ps_t1[,, t] <- kf_res$P_filt[,, t] + J_t %*% (Ps_t1[,, t+1] - kf_res$P_pred[,, t+1]) %*% t(J_t)
+    if(t>= 2) {
+    J_t2 <- kf_res$P_filt[,, t-1] %*% t(Phi) %*% solve(kf_res$P_pred[,, t])
+    Ps_t1t2[,, t] <- kf_res$P_filt[,, t] %*% t(J_t2) + J_t %*% (Ps_t1t2[,, t+1] - Phi %*% kf_res$P_filt[,, t]) %*% t(J_t2)
+    }}
+  dados_smooth <- list(x_s=x_s, Ps_t1=Ps_t1, Ps_t1t2=Ps_t1t2)
+  return(dados_smooth)
+}
+
+Passo_M <- function(x_s, Ps_t1, Ps_t1t2) {
+  p <- ncol(x_s)
+  n <- nrow(x_s)
+  S_00 <- 0
+  S_10 <- 0
+  S_11 <- 0
+  for(t in 2:n) {
+  S_00 <- S_00 + (Ps_t1[,, t-1] + x_s[, t-1] %*% t(x_s[, t-1])) 
+  S_10 <- S_10 + (Ps_t1t2[,, t] + x_s[, t] %*% t(x_s[, t-1])) }
+  for (t in 1:n) {
+  S_11 <- S_11 + (Ps_t1[,, t] + x_s[, t] %*% t(x_s[, t]))
+  }
+  S_00inv <- chol2inv(chol(S_00)) 
+  Phi <- S_10 %*% S_00inv
+  Q <- (1/n) * (S_11 - S_10 %*% S_00inv %*% t(S_10)) 
+  Soma <- matrix(0, q, q)
+  for (t in 1:n) {
+    if(all(is.na(y[, t]))) {
+      Soma <- Soma + R_0
+    }
+    else {
+    Soma <- Soma + (y[, t] - A[, t] %*% x_s[, t]) %*% t(y[, t] - A[, t] %*% x_s[, t]) + A[, t] %*% Ps_t1[,, t] %*% t(A[, t])
+  }}
+  R_1 <- (1/n) * Soma
+  R_0 <- R_1 
+   for (t in 1:n) {
+    logvero_1 <- logvero_1 - (1/2) * log10(A[, t] %*% P_filt[,, t] %*% t(A[, t]) + R) - (1/2) * (t(y[, t] - A[, t] %*% x_s) %*% solve(A[, t] %*% P_filt[,, t] %*% t(A[, t]) +R) %*% (y[, t] - A[, t] %*% x_filt[, t])
+   }
+  if(logvero_0 == 0) {
+    logvero_0 <- logvero_1
+  }
+  else{
+    diff_mv <- abs((logvero_1 - logvero_0) / logvero_1) 
+    logvero_0 <- logvero_1
+    if (diff_mv < tol) {
+      cat("Phi =", Phi = Phi, "Q=", Q = Q, "R=", R = R, "estados =", estados = ks$x_s, "loglik=", loglik = lovero_1)
+      return(Phi = Phi, Q = Q, R = R, estados = ks$x_s, loglik = logvero_1)
+      break
+    }
+  }
+}
+Algoritmo_em <- function(y, Phi, A, Q, R, x_0, P_0, tol = 1e-5, iteraçoes = 50) {
+  kf_res <- filtro(y, Phi, A, Q, R, x_0, P_0)
+  dados_smooth <- suavizar(kf_res, Phi)
+  Passo_M
+}
+  
+
